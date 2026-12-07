@@ -1,5 +1,5 @@
-import * as pdfjsLib from 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs';
-pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
+import * as pdfjsLib from './vendor/pdfjs/pdf.min.mjs'; // pdf.js 4.10.38, bundled for offline use
+pdfjsLib.GlobalWorkerOptions.workerSrc = './vendor/pdfjs/pdf.worker.min.mjs';
 import { isSubfigureAlt, markerOf, markerScheme, markerAt, parseBatch, planBatch } from './batch.js';
 
 const $ = (id) => document.getElementById(id);
@@ -831,6 +831,23 @@ viewer.addEventListener('drop', (e) => {
   openFile(file);
 });
 window.addEventListener('beforeunload', (e) => { if (S.dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+// Keep-alive: the desktop app (FigureTagger.exe) quits a while after its last tab closes.
+let serverGone = false;
+function ping() {
+  fetch('/api/ping', { method: 'POST' }).then(() => {
+    if (serverGone) { serverGone = false; toast('Reconnected to Figure Tagger.'); }
+  }).catch(() => {
+    if (!serverGone) {
+      serverGone = true;
+      toast('Figure Tagger has stopped running. Start it again to keep working (unsaved tags are lost).', true);
+    }
+  });
+}
+ping();
+setInterval(ping, 20000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') ping(); });
+window.addEventListener('pagehide', () => navigator.sendBeacon('/api/bye'));
 
 // testing hook: /?open=<url> loads a PDF served by this app
 const q = new URLSearchParams(location.search).get('open');

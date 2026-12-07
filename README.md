@@ -12,7 +12,22 @@ py -m venv .venv
 ```
 
 It opens `http://127.0.0.1:8765/`. The server only listens on this machine, so PDFs never leave it.
-The page loads pdf.js from the jsDelivr CDN, so the browser needs internet access the first time.
+pdf.js is bundled in `static/vendor/pdfjs/` (Apache 2.0), so no internet access is needed.
+
+## Standalone .exe (Windows)
+
+```powershell
+.\build.ps1            # -> dist\FigureTagger.exe (single file, ~17 MB)
+.\build.ps1 -Folder    # -> dist\FigureTagger\FigureTagger.exe (starts faster)
+```
+
+The script creates `.venv` if needed and installs `pypdf` and PyInstaller. Users don't need Python:
+double-click `FigureTagger.exe` and it opens the app in the default browser. There is no console window.
+The exe quits by itself about 25 seconds after the last app tab is closed, or about 2½ minutes after
+the browser stops responding. If port 8765 is busy it picks a free port.
+
+The exe is unsigned, so Windows SmartScreen may show "Windows protected your PC" the first time
+(**More info → Run anyway**). The `-Folder` build triggers fewer antivirus false positives than the single file.
 
 ## Use
 
@@ -54,7 +69,8 @@ For each figure the tool:
 
 ## Files
 
-* `server.py`: local HTTP server (standard library only)
+* `server.py`: local HTTP server (standard library only); also the .exe entry point
+* `build.ps1`: builds `dist\FigureTagger.exe` with PyInstaller
 * `tagger.py`: content-stream analysis and tag writing (uses `pypdf`)
 * `static/`: the viewer (pdf.js canvas, overlays, sidebar)
 * `tests/`: `make_sample.py` builds a test PDF; `test_tagger.py` checks the tag structure of a round trip

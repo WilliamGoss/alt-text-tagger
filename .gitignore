@@ -36,3 +36,7 @@ desktop.ini
 
 # Local Claude Code settings
 .claude/settings.local.json
+
+# PyInstaller
+*.spec
+build.log

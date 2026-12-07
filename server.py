@@ -1,9 +1,11 @@
 """
 Local web server for the PDF figure tagger.
 
-    python server.py [--port 8765] [--no-browser]
+    python server.py [--port 8765] [--no-browser] [--exit-when-idle]
 
-Everything runs on this machine; files never leave it.
+Everything runs on this machine; files never leave it. When packaged as
+FigureTagger.exe it opens the browser itself and quits a little while after
+the last app tab is closed.
 """
 
 from __future__ import annotations
@@ -12,7 +14,9 @@ import argparse
 import json
 import mimetypes
 import os
+import sys
 import threading
+import time
 import traceback
 import uuid
 import webbrowser
@@ -21,10 +25,45 @@ from urllib.parse import urlparse
 
 import tagger
 
-STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
+FROZEN = getattr(sys, "frozen", False)  # running from the PyInstaller .exe
+BASE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+STATIC = os.path.join(BASE, "static")
 DOCS: dict[str, dict] = {}  # docId -> {"data": bytes, "writer": PdfWriter, "pages": {i: payload}}
 LOCK = threading.Lock()
 MAX_DOCS = 8
+
+
+class Activity:
+    """Pings from open app tabs, so the .exe can quit when none are left.
+    Pages ping every 20 s (browsers may slow hidden tabs to about once a
+    minute) and send a goodbye when closed."""
+
+    FIRST_CONTACT = 300  # seconds to wait for the browser to load the page at all
+    SILENCE = 150        # no ping from any tab for this long: all tabs are gone
+    AFTER_BYE = 25       # a tab closed and no other tab pinged since
+
+    def __init__(self):
+        self.started = time.monotonic()
+        self.last_ping = None
+        self.bye_at = None
+
+    def ping(self):
+        self.last_ping = time.monotonic()
+        self.bye_at = None
+
+    def bye(self):
+        self.bye_at = time.monotonic()
+
+    def idle(self):
+        now = time.monotonic()
+        if self.last_ping is None:
+            return now - self.started > self.FIRST_CONTACT
+        if self.bye_at is not None and now - self.bye_at > self.AFTER_BYE:
+            return True
+        return now - self.last_ping > self.SILENCE
+
+
+ACTIVITY = Activity()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -84,7 +123,7 @@ class Handler(BaseHTTPRequestHandler):
         if not full.startswith(STATIC) or not os.path.isfile(full):
             return self._send(404, b"not found", "text/plain")
         ctype = mimetypes.guess_type(full)[0] or "application/octet-stream"
-        if full.endswith(".js"):
+        if full.endswith((".js", ".mjs")):
             ctype = "text/javascript"
         with open(full, "rb") as fh:
             self._send(200, fh.read(), ctype)
@@ -93,6 +132,13 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         path = urlparse(self.path).path
         try:
+            if path == "/api/ping":
+                ACTIVITY.ping()
+                return self._send(204, b"", "text/plain")
+            if path == "/api/bye":
+                ACTIVITY.bye()
+                return self._send(204, b"", "text/plain")
+
             if path == "/api/open":
                 data = self._body()
                 writer = tagger.load(data)
@@ -118,22 +164,52 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"error": str(e)}, 500)
 
 
+def show_error(msg):
+    """The .exe has no console, so report startup problems in a dialog."""
+    print(msg, file=sys.stderr)
+    if FROZEN and os.name == "nt":
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(None, msg, "Figure Tagger", 0x10)
+
+
+def watch_idle(srv):
+    while True:
+        time.sleep(5)
+        if ACTIVITY.idle():
+            srv.shutdown()
+            return
+
+
 def main():
     ap = argparse.ArgumentParser(description="PDF figure tagger")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--no-browser", action="store_true")
+    ap.add_argument("--exit-when-idle", action="store_true",
+                    help="quit once the app's browser tabs are closed (always on in the .exe)")
     args = ap.parse_args()
 
-    srv = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
-    url = f"http://127.0.0.1:{args.port}/"
+    try:
+        srv = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+    except OSError:
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), Handler)  # port taken: let the OS pick one
+    port = srv.server_address[1]
+    url = f"http://127.0.0.1:{port}/"
     print(f"Figure Tagger running at {url}  (Ctrl+C to stop)")
     if not args.no_browser:
         threading.Timer(0.6, lambda: webbrowser.open(url)).start()
+    if args.exit_when_idle or FROZEN:
+        threading.Thread(target=watch_idle, args=(srv,), daemon=True).start()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
         pass
+    finally:
+        srv.server_close()
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as e:  # noqa: BLE001
+        show_error(f"Figure Tagger could not start:\n\n{e}")
+        sys.exit(1)
