@@ -50,10 +50,21 @@ and Python for both Apple Silicon (`python-arm64`) and Intel (`python-x86_64`), 
 release's SHA-256 sums). The script writes the zip straight from those archives so Unix permissions
 and symlinks are kept.
 
-Nothing in it is signed with an Apple Developer ID, so the first launch takes two approvals:
-macOS's own (Control-click → **Open**, or **System Settings → Privacy & Security → Open Anyway**),
-then the launcher's dialog asking to lift the download quarantine from the Figure Tagger folder so
-its bundled Python can run. A Terminal window shows while the app runs. `build_mac.py --linux-test`
+Nothing in it is signed with an Apple Developer ID, so macOS blocks double-clicking the launcher
+after a download. **The first time, start it from Terminal:**
+
+1. Open Terminal in the unzipped `Figure Tagger` folder: in Finder, Control-click the folder →
+   **Services → New Terminal at Folder** (if it's missing, turn it on in *System Settings → Keyboard →
+   Keyboard Shortcuts → Services → Files and Folders*), or type `cd ` in Terminal, drag the folder onto
+   the window, and press Return.
+2. Run:
+   ```sh
+   sh "Figure Tagger.command"
+   ```
+3. Click **Allow** in the dialog asking to let Figure Tagger run its bundled Python. That lifts
+   the download quarantine from the Figure Tagger folder only.
+
+After that, double-clicking `Figure Tagger.command` should work. A Terminal window shows while the app runs. `build_mac.py --linux-test`
 builds the same layout with Linux Python, for testing without a Mac.
 
 `build.ps1` still builds a single `FigureTagger.exe` with PyInstaller, but it only runs on

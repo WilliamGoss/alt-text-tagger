@@ -74,18 +74,36 @@ exec "$PY" -E -s "$DIR/app/server.py" --exit-when-idle "$@"
 README = """Figure Tagger for Mac
 =====================
 
-Double-click "Figure Tagger.command". The app opens in your web browser.
 It runs only on this Mac: PDFs are never uploaded anywhere.
+Unzip it on the Mac itself (double-click the zip in Finder).
 
-The first time, macOS says it can't verify the developer, because the launcher
-isn't signed with an Apple Developer ID:
-  * Control-click (or right-click) "Figure Tagger.command" > Open > Open, or
-  * on macOS 15 and later: try to open it once, then go to System Settings >
-    Privacy & Security, scroll down, and click "Open Anyway".
-Then Figure Tagger asks whether to run its bundled copy of Python, which macOS
-also quarantined because it was downloaded. Click "Allow" to lift the download
-quarantine from this folder only (Cancel leaves everything as it was).
-After that, a normal double-click works.
+First time: start it from Terminal
+----------------------------------
+macOS blocks double-clicking downloaded files that aren't signed with an
+Apple Developer ID, so start it from Terminal the first time:
+
+1. Open Terminal in this folder. Either:
+     * in Finder, Control-click (right-click) the "Figure Tagger" folder >
+       Services > New Terminal at Folder, or
+     * open Terminal (Applications > Utilities), type  cd  and a space,
+       drag the "Figure Tagger" folder onto the window, and press Return.
+   (If "New Terminal at Folder" is missing, turn it on in System Settings >
+   Keyboard > Keyboard Shortcuts > Services > Files and Folders.)
+
+2. Type this and press Return:
+
+       sh "Figure Tagger.command"
+
+3. Figure Tagger asks whether to run its bundled copy of Python, which macOS
+   quarantined because it was downloaded. Click "Allow". This lifts the
+   download quarantine from this folder only (Cancel leaves everything as it was).
+
+The app opens in your web browser.
+
+After that
+----------
+Double-click "Figure Tagger.command". If your Mac still blocks the double-click,
+start it from Terminal as in steps 1-2.
 
 A Terminal window shows while it runs. The app quits about 10 seconds after
 you close its browser tab, or when you close the Terminal window.
