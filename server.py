@@ -23,7 +23,12 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
-import tagger
+# The Mac build ships pypdf as a zip beside this file.
+_PYPDF_ZIP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pypdf.zip")
+if os.path.isfile(_PYPDF_ZIP):
+    sys.path.insert(0, _PYPDF_ZIP)
+
+import tagger  # noqa: E402
 
 FROZEN = getattr(sys, "frozen", False)  # running from the PyInstaller .exe
 BASE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))

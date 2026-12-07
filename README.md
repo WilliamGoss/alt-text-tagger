@@ -38,6 +38,24 @@ the prompt, right-click the zip → **Properties** → **Unblock** before extrac
 The app quits about 10 seconds after its last browser tab is closed (a reload doesn't count), or
 90 seconds after the browser stops responding. If port 8765 is busy it picks a free port.
 
+## Mac version (no install)
+
+```powershell
+.\.venv\Scripts\python build_mac.py   # -> dist\FigureTagger-mac.zip (~42 MB); runs on any OS
+```
+
+The zip holds a `Figure Tagger` folder with `Figure Tagger.command`, `app\` (with pypdf as `pypdf.zip`),
+and Python for both Apple Silicon (`python-arm64`) and Intel (`python-x86_64`), from
+[python-build-standalone](https://github.com/astral-sh/python-build-standalone) (checked against the
+release's SHA-256 sums). The script writes the zip straight from those archives so Unix permissions
+and symlinks are kept.
+
+Nothing in it is signed with an Apple Developer ID, so the first launch takes two approvals:
+macOS's own (Control-click → **Open**, or **System Settings → Privacy & Security → Open Anyway**),
+then the launcher's dialog asking to lift the download quarantine from the Figure Tagger folder so
+its bundled Python can run. A Terminal window shows while the app runs. `build_mac.py --linux-test`
+builds the same layout with Linux Python, for testing without a Mac.
+
 `build.ps1` still builds a single `FigureTagger.exe` with PyInstaller, but it only runs on
 PCs with Smart App Control if it's code-signed.
 
@@ -82,7 +100,8 @@ For each figure the tool:
 ## Files
 
 * `server.py`: local HTTP server (standard library only)
-* `build_portable.ps1`: builds the portable folder and zip
+* `build_portable.ps1`: builds the portable folder and zip for Windows
+* `build_mac.py`: builds the Mac zip
 * `build.ps1`: builds `dist\FigureTagger.exe` with PyInstaller (needs code signing to pass Smart App Control)
 * `tagger.py`: content-stream analysis and tag writing (uses `pypdf`)
 * `static/`: the viewer (pdf.js canvas, overlays, sidebar)
