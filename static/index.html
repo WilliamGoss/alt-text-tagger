@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Figure Tagger</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="toolbar">
+    <div class="brand">Figure Tagger</div>
+    <label class="btn primary" title="Open a PDF (Ctrl+O)">
+      Open PDF<input id="file" type="file" accept="application/pdf,.pdf" hidden>
+    </label>
+    <div class="seg" role="group" aria-label="Tool">
+      <button id="modeSelect" class="active" title="Click a detected image to tag it (V)">Select <kbd>V</kbd></button>
+      <button id="modeDraw" title="Drag a box around a figure (B)">Draw box <kbd>B</kbd></button>
+    </div>
+    <div class="zoom" role="group" aria-label="Zoom">
+      <button id="zoomOut" title="Zoom out">−</button>
+      <span id="zoomLabel">100%</span>
+      <button id="zoomIn" title="Zoom in">+</button>
+    </div>
+    <div class="spacer"></div>
+    <span id="fileName" class="filename"></span>
+    <button id="batchOpen" class="btn" disabled title="Paste or drop alt text for many figures at once">Batch alt text</button>
+    <button id="save" class="btn primary" disabled title="Save tagged PDF (Ctrl+S)">Save tagged PDF</button>
+  </header>
+
+  <main class="layout">
+    <section id="viewer" class="viewer" tabindex="-1">
+      <div id="empty" class="empty">
+        <h1>Tag figures with alternate text</h1>
+        <p>Open a PDF, or drop one here.</p>
+        <ol>
+          <li><b>Select</b> (<kbd>V</kbd>): images found in the file are outlined. Click one to tag it as a figure.</li>
+          <li><b>Draw box</b> (<kbd>B</kbd>): drag around a chart or diagram. Everything inside becomes one figure.</li>
+          <li>Type the alternate text, or mark the item as decorative.</li>
+          <li><b>Save tagged PDF</b> writes real <code>/Figure</code> tags with <code>/Alt</code> text.</li>
+        </ol>
+      </div>
+      <div id="pages"></div>
+    </section>
+
+    <aside class="sidebar">
+      <section class="panel" id="docPanel" hidden>
+        <h2>Document</h2>
+        <label>Title <input id="docTitle" type="text" placeholder="Document title"></label>
+        <label>Language <input id="docLang" type="text" placeholder="en-US" list="langs"></label>
+        <datalist id="langs">
+          <option value="en-US"><option value="en-GB"><option value="es-ES"><option value="fr-FR">
+          <option value="de-DE"><option value="zh-CN"><option value="ja-JP"><option value="pt-BR">
+        </datalist>
+      </section>
+
+      <section class="panel" id="summaryPanel" hidden>
+        <div class="progress"><div id="progressBar"></div></div>
+        <p id="summary" class="summary"></p>
+        <div class="row">
+          <button id="nextMissing" class="btn small" title="Next figure without alternate text (N)">Next missing <kbd>N</kbd></button>
+          <button id="nextUntagged" class="btn small" title="Next detected image that is not tagged">Next untagged image</button>
+        </div>
+      </section>
+
+      <section class="panel editor" id="editor" hidden>
+        <h2 id="edTitle">Figure</h2>
+        <canvas id="edPreview" width="300" height="180" aria-hidden="true"></canvas>
+        <label for="edAlt">Alternate text</label>
+        <textarea id="edAlt" rows="4" placeholder="Describe what this figure conveys…"></textarea>
+        <div class="hint"><span id="edCount">0</span> characters <span id="edWarn"></span></div>
+        <label class="check"><input id="edDecorative" type="checkbox"> Decorative (tag as an artifact, no alt text)</label>
+        <div class="row">
+          <button id="edNext" class="btn primary small" title="Ctrl+Enter">Done &amp; next <kbd>Ctrl ↵</kbd></button>
+          <button id="edRemove" class="btn danger small" title="Delete">Remove tag</button>
+        </div>
+      </section>
+
+      <section class="panel list-panel" id="listPanel" hidden>
+        <div class="list-head">
+          <h2>Figures</h2>
+          <div class="seg small" role="group" aria-label="Filter">
+            <button id="fltAll" class="active">All</button>
+            <button id="fltMissing">Needs alt</button>
+          </div>
+        </div>
+        <ul id="figList" class="figlist"></ul>
+      </section>
+    </aside>
+  </main>
+
+  <dialog id="batchDlg" class="batch" aria-labelledby="batchTitle">
+    <form method="dialog">
+      <header>
+        <h2 id="batchTitle">Batch alt text</h2>
+        <button value="cancel" class="close" aria-label="Close">×</button>
+      </header>
+      <p class="help">
+        Paste your descriptions, or drop a <code>.txt</code> file here. Start each one with its figure number:
+        <code>Figure 1: …</code>, <code>Figure 2: (a) … (b) …</code>, or <code>Figure 2 (a): …</code>.
+        <code>Fig.</code>, roman numerals <code>(i) (ii)</code>, and <code>:</code> <code>.</code> <code>–</code> all work.
+        Text on following lines joins the figure above it.
+      </p>
+      <textarea id="batchText" rows="9" spellcheck="true"
+        placeholder="Figure 1: A screenshot of the SPIDER interface…&#10;&#10;Figure 2: (a) The code editor… (b) The canvas…"></textarea>
+      <div class="batch-preview">
+        <table>
+          <thead><tr><th><input id="batchAll" type="checkbox" checked aria-label="Select all"></th><th>Figure</th><th>Alt text</th><th>Result</th></tr></thead>
+          <tbody id="batchRows"></tbody>
+        </table>
+      </div>
+      <footer>
+        <span id="batchSummary"></span>
+        <button value="cancel" class="btn">Cancel</button>
+        <button id="batchApply" value="apply" class="btn primary">Apply</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <div id="busy" class="busy" hidden><div class="spinner"></div><span id="busyText">Working…</span></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
