@@ -34,33 +34,49 @@ MAX_DOCS = 8
 
 
 class Activity:
-    """Pings from open app tabs, so the .exe can quit when none are left.
-    Pages ping every 20 s (browsers may slow hidden tabs to about once a
-    minute) and send a goodbye when closed."""
+    """Open app tabs, so the .exe can quit when none are left.
+
+    Each tab has its own id. It pings every 20 s (browsers may slow hidden
+    tabs to about once a minute) and says goodbye when closed. A ping that
+    arrives after its own tab's goodbye is ignored, so a late request from a
+    closing tab can't keep the app alive."""
 
     FIRST_CONTACT = 300  # seconds to wait for the browser to load the page at all
-    SILENCE = 150        # no ping from any tab for this long: all tabs are gone
-    AFTER_BYE = 25       # a tab closed and no other tab pinged since
+    SILENCE = 90         # a tab that hasn't pinged for this long is gone
+    GRACE = 10           # after the last tab closes; covers a page reload
 
     def __init__(self):
+        self.lock = threading.Lock()
         self.started = time.monotonic()
-        self.last_ping = None
-        self.bye_at = None
+        self.tabs: dict[str, float] = {}  # tab id -> last ping
+        self.closed: set[str] = set()
+        self.empty_since = None  # when the last open tab went away
 
-    def ping(self):
-        self.last_ping = time.monotonic()
-        self.bye_at = None
+    def ping(self, tab):
+        with self.lock:
+            if tab not in self.closed:
+                self.tabs[tab] = time.monotonic()
+                self.empty_since = None
 
-    def bye(self):
-        self.bye_at = time.monotonic()
+    def bye(self, tab):
+        with self.lock:
+            self.closed.add(tab)
+            if self.tabs.pop(tab, None) is not None and not self.tabs:
+                self.empty_since = time.monotonic()
 
     def idle(self):
         now = time.monotonic()
-        if self.last_ping is None:
-            return now - self.started > self.FIRST_CONTACT
-        if self.bye_at is not None and now - self.bye_at > self.AFTER_BYE:
-            return True
-        return now - self.last_ping > self.SILENCE
+        with self.lock:
+            for tab, seen in list(self.tabs.items()):
+                if now - seen > self.SILENCE:
+                    del self.tabs[tab]
+                    if not self.tabs:
+                        self.empty_since = now - self.GRACE  # gone long ago: no grace
+            if self.tabs:
+                return False
+            if self.empty_since is None:  # no tab has ever connected
+                return now - self.started > self.FIRST_CONTACT
+            return now - self.empty_since >= self.GRACE
 
 
 ACTIVITY = Activity()
@@ -132,11 +148,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         path = urlparse(self.path).path
         try:
-            if path == "/api/ping":
-                ACTIVITY.ping()
-                return self._send(204, b"", "text/plain")
-            if path == "/api/bye":
-                ACTIVITY.bye()
+            if path in ("/api/ping", "/api/bye"):
+                tab = self._body()[:64].decode("ascii", "replace") or "anonymous"
+                (ACTIVITY.ping if path == "/api/ping" else ACTIVITY.bye)(tab)
                 return self._send(204, b"", "text/plain")
 
             if path == "/api/open":
@@ -165,9 +179,9 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def show_error(msg):
-    """The .exe has no console, so report startup problems in a dialog."""
+    """The .exe and pythonw have no console, so report startup problems in a dialog."""
     print(msg, file=sys.stderr)
-    if FROZEN and os.name == "nt":
+    if (FROZEN or sys.stderr is None) and os.name == "nt":
         import ctypes
         ctypes.windll.user32.MessageBoxW(None, msg, "Figure Tagger", 0x10)
 

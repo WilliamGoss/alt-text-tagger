@@ -597,7 +597,8 @@ async function save() {
     docId: S.docId,
     title: $('docTitle').value,
     lang: $('docLang').value,
-    newFigures: S.figures.filter((f) => f.source === 'new').map((f) => ({
+    // In reading order: the server adds tags to the tree in this order.
+    newFigures: ordered().filter((f) => f.source === 'new').map((f) => ({
       page: f.page, itemIds: f.items, alt: f.alt, decorative: f.decorative, bbox: f.bbox })),
     existingEdits: S.figures.filter((f) => f.source === 'existing' && (f.alt !== f.origAlt || f.repaired))
       .map((f) => ({ structId: f.structId, alt: f.alt })),
@@ -834,8 +835,9 @@ window.addEventListener('beforeunload', (e) => { if (S.dirty) { e.preventDefault
 
 // Keep-alive: the desktop app (FigureTagger.exe) quits a while after its last tab closes.
 let serverGone = false;
+const TAB_ID = Math.random().toString(36).slice(2) + Date.now().toString(36);
 function ping() {
-  fetch('/api/ping', { method: 'POST' }).then(() => {
+  fetch('/api/ping', { method: 'POST', body: TAB_ID }).then(() => {
     if (serverGone) { serverGone = false; toast('Reconnected to Figure Tagger.'); }
   }).catch(() => {
     if (!serverGone) {
@@ -847,7 +849,9 @@ function ping() {
 ping();
 setInterval(ping, 20000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') ping(); });
-window.addEventListener('pagehide', () => navigator.sendBeacon('/api/bye'));
+window.addEventListener('pagehide', (e) => { if (!e.persisted) navigator.sendBeacon('/api/bye', TAB_ID); });
+// Restored from the back/forward cache: this tab is open again.
+window.addEventListener('pageshow', (e) => { if (e.persisted) ping(); });
 
 // testing hook: /?open=<url> loads a PDF served by this app
 const q = new URLSearchParams(location.search).get('open');

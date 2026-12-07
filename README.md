@@ -14,20 +14,32 @@ py -m venv .venv
 It opens `http://127.0.0.1:8765/`. The server only listens on this machine, so PDFs never leave it.
 pdf.js is bundled in `static/vendor/pdfjs/` (Apache 2.0), so no internet access is needed.
 
-## Standalone .exe (Windows)
+## Portable version for Windows (no install)
 
 ```powershell
-.\build.ps1            # -> dist\FigureTagger.exe (single file, ~17 MB)
-.\build.ps1 -Folder    # -> dist\FigureTagger\FigureTagger.exe (starts faster)
+.\build_portable.ps1   # -> dist\FigureTagger\ and dist\FigureTagger.zip (~13 MB)
 ```
 
-The script creates `.venv` if needed and installs `pypdf` and PyInstaller. Users don't need Python:
-double-click `FigureTagger.exe` and it opens the app in the default browser. There is no console window.
-The exe quits by itself about 25 seconds after the last app tab is closed, or about 2½ minutes after
-the browser stops responding. If port 8765 is busy it picks a free port.
+Share the zip. Users unzip it and double-click **Figure Tagger.cmd**; the app opens in their
+default browser. They don't need Python. The folder holds:
 
-The exe is unsigned, so Windows SmartScreen may show "Windows protected your PC" the first time
-(**More info → Run anyway**). The `-Folder` build triggers fewer antivirus false positives than the single file.
+* `python\`: the official Windows *embeddable* Python from python.org, the same version as `.venv`.
+  The build checks that its programs are validly signed by the Python Software Foundation.
+  `pypdf` sits beside it as `pypdf.zip`, which keeps file paths short (Windows' 260-character limit).
+* `app\`: `server.py`, `tagger.py` and `static\`.
+* `Figure Tagger.cmd`: starts `python\pythonw.exe app\server.py` without a console window.
+
+**Why not an .exe?** Windows 11's **Smart App Control** blocks unsigned programs, and every
+PyInstaller build is a new, unknown file. The portable folder contains no unsigned programs,
+so Smart App Control allows it (tested with the files marked as downloaded from the internet).
+If Windows shows *"The publisher could not be verified"* for the `.cmd`, click **Run**; to avoid
+the prompt, right-click the zip → **Properties** → **Unblock** before extracting.
+
+The app quits about 10 seconds after its last browser tab is closed (a reload doesn't count), or
+90 seconds after the browser stops responding. If port 8765 is busy it picks a free port.
+
+`build.ps1` still builds a single `FigureTagger.exe` with PyInstaller, but it only runs on
+PCs with Smart App Control if it's code-signed.
 
 ## Use
 
@@ -69,8 +81,9 @@ For each figure the tool:
 
 ## Files
 
-* `server.py`: local HTTP server (standard library only); also the .exe entry point
-* `build.ps1`: builds `dist\FigureTagger.exe` with PyInstaller
+* `server.py`: local HTTP server (standard library only)
+* `build_portable.ps1`: builds the portable folder and zip
+* `build.ps1`: builds `dist\FigureTagger.exe` with PyInstaller (needs code signing to pass Smart App Control)
 * `tagger.py`: content-stream analysis and tag writing (uses `pypdf`)
 * `static/`: the viewer (pdf.js canvas, overlays, sidebar)
 * `tests/`: `make_sample.py` builds a test PDF; `test_tagger.py` checks the tag structure of a round trip

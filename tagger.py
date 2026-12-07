@@ -918,7 +918,8 @@ def save(data: bytes, payload: dict) -> bytes:
         page.replace_contents(cs)
 
         page_ref = page.indirect_reference
-        for fi, mcids in fig_mcids.items():
+        for fi in sorted(fig_mcids):  # newFigures order = the viewer's reading order
+            mcids = fig_mcids[fi]
             f = figs[fi]
             bb = f.get("bbox") or [0, 0, 0, 0]
             elem = DictionaryObject(
@@ -946,14 +947,14 @@ def save(data: bytes, payload: dict) -> bytes:
                 arr.append(NullObject())
             for m in mcids:
                 arr[m] = ref
-            created.append((pidx, -float(bb[3]) if len(bb) == 4 else 0, ref))
+            created.append((pidx, ref))
 
     # ---- hook the new elements into the tree in reading order -------
     if created and parent is not None:
         kids = parent["/K"]
-        created.sort(key=lambda c: (c[0], c[1]))
+        created.sort(key=lambda c: c[0])  # stable: keeps reading order within a page
         pages_of = [_elem_first_page(k, raw(parent, "/Pg"), pmap) for k in kids]
-        for pidx, _, ref in created:
+        for pidx, ref in created:
             pos = len(kids)
             for j, p in enumerate(pages_of):
                 if p is not None and p > pidx:
