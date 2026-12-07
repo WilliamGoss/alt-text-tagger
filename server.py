@@ -122,6 +122,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = urlparse(self.path).path
         try:
+            if path == "/api/info":
+                return self._json({"web": False})
             if path.startswith("/api/page/"):
                 _, _, _, doc_id, idx = path.split("/")
                 doc = self._doc(doc_id)

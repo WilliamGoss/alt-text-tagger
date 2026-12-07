@@ -70,6 +70,43 @@ builds the same layout with Linux Python, for testing without a Mac.
 `build.ps1` still builds a single `FigureTagger.exe` with PyInstaller, but it only runs on
 PCs with Smart App Control if it's code-signed.
 
+## Web version (cPanel / Flask)
+
+`app.py` is the same tool as a Flask app for a web server. Unlike the desktop versions, **PDFs are
+uploaded to the server** while they're tagged. They're kept in a private folder (not under the
+website), are never logged, and are deleted after 30 minutes without use. The page tells users this
+and points them to the desktop version for sensitive documents.
+
+### Deploy with cPanel's "Setup Python App"
+
+1. **Package:** `.\.venv\Scripts\python build_web.py` → `dist\FigureTagger-web.zip` (0.5 MB).
+2. **Upload:** in cPanel's **File Manager**, make a folder in your home directory **outside
+   `public_html`**, e.g. `figure-tagger`, upload the zip there, and **Extract** it.
+3. **Create the app:** cPanel → **Setup Python App** → **Create Application**:
+   * *Python version*: the newest offered (3.9 or later)
+   * *Application root*: `figure-tagger`
+   * *Application URL*: your subdomain, e.g. `alt-text.web.illinois.edu`, with the path left
+     empty so the app is at the site's root (a sub-path such as `/figure-tagger` also works)
+   * *Application startup file*: `passenger_wsgi.py`, *Application entry point*: `application`
+4. **Install packages:** on the app's page, under *Configuration files*, add `requirements-web.txt`
+   and click **Run Pip Install** (or run `pip install -r requirements-web.txt` in cPanel's Terminal
+   after the `source …/activate` command shown at the top of the app's page).
+5. **Recommended setting:** under *Environment variables*, set `FIGURE_TAGGER_STORE` to a folder in
+   your home directory outside `public_html`, e.g. `/home/<you>/figure-tagger-data`.
+   Optional: `FIGURE_TAGGER_MAX_MB` (largest PDF, default 50), `FIGURE_TAGGER_TTL` (seconds kept
+   without use, default 1800), `FIGURE_TAGGER_MAX_DOCS` (PDFs kept at once, default 40).
+6. **Restart** the app and open its URL, e.g. `https://alt-text.web.illinois.edu/`. Use `https://`:
+   PDFs are uploaded, so the connection should be encrypted. If the site has no certificate yet, run
+   **SSL/TLS Status → Run AutoSSL** in cPanel.
+
+**Updating:** run `build_web.py` again, upload and extract over the old files, and click **Restart**.
+
+If large PDFs fail with an error before reaching the app (e.g. "Request Entity Too Large" from
+the web server rather than the app's own message), the server limits upload size; ask IT to raise it.
+
+**Test locally:** `pip install -r requirements-web.txt`, then `python app.py` →
+`http://127.0.0.1:8780/` (add `--prefix /figure-tagger` to test serving under a sub-path).
+
 ## Use
 
 | Step | How |
@@ -111,6 +148,7 @@ For each figure the tool:
 ## Files
 
 * `server.py`: local HTTP server (standard library only)
+* `app.py`, `passenger_wsgi.py`: the web version (Flask); `build_web.py` packages it for upload
 * `build_portable.ps1`: builds the portable folder and zip for Windows
 * `build_mac.py`: builds the Mac zip
 * `build.ps1`: builds `dist\FigureTagger.exe` with PyInstaller (needs code signing to pass Smart App Control)

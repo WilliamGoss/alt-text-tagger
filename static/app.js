@@ -45,7 +45,7 @@ async function openBytes(buf, name, keepView = false) {
   busy(true, 'Opening ' + name + '…');
   const prevScroll = $('viewer').scrollTop;
   try {
-    const info = await (await api('/api/open', { method: 'POST', body: buf })).json();
+    const info = await (await api('api/open', { method: 'POST', body: buf })).json();
     const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(buf.slice(0)) }).promise;
     if (S.pdf) S.pdf.destroy();
     Object.assign(S, { docId: info.docId, name, bytes: buf, pdf, pages: [], figures: [], selected: null, dirty: false, scanned: 0, captionsDone: false });
@@ -184,7 +184,7 @@ function ensureAnalysis(p) {
   if (p.analysis) return Promise.resolve(p.analysis);
   if (!p.analysisP) {
     const docId = S.docId;
-    p.analysisP = api(`/api/page/${docId}/${p.index}`).then((r) => r.json()).then((a) => {
+    p.analysisP = api(`api/page/${docId}/${p.index}`).then((r) => r.json()).then((a) => {
       if (S.docId !== docId) return a;
       a.items = a.items.map(([id, kind, x0, y0, x1, y1, locked, mcid]) =>
         ({ id, kind, bbox: [x0, y0, x1, y1], locked: !!locked, mcid }));
@@ -620,7 +620,7 @@ async function save() {
   busy(true, 'Writing tags…');
   let buf;
   try {
-    const res = await api('/api/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+    const res = await api('api/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
     buf = await res.arrayBuffer();
     if (handle) {
       const w = await handle.createWritable();
@@ -833,27 +833,41 @@ viewer.addEventListener('drop', (e) => {
 });
 window.addEventListener('beforeunload', (e) => { if (S.dirty) { e.preventDefault(); e.returnValue = ''; } });
 
-// Keep-alive: the desktop app (FigureTagger.exe) quits a while after its last tab closes.
-let serverGone = false;
-const TAB_ID = Math.random().toString(36).slice(2) + Date.now().toString(36);
-function ping() {
-  fetch('/api/ping', { method: 'POST', body: TAB_ID }).then(() => {
-    if (serverGone) { serverGone = false; toast('Reconnected to Figure Tagger.'); }
-  }).catch(() => {
-    if (!serverGone) {
-      serverGone = true;
-      toast('Figure Tagger has stopped running. Start it again to keep working (unsaved tags are lost).', true);
-    }
-  });
-}
-ping();
-setInterval(ping, 20000);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') ping(); });
-window.addEventListener('pagehide', (e) => { if (!e.persisted) navigator.sendBeacon('/api/bye', TAB_ID); });
-// Restored from the back/forward cache: this tab is open again.
-window.addEventListener('pageshow', (e) => { if (e.persisted) ping(); });
+// The web version (app.py) answers {web: true}; the desktop version (server.py) {web: false}.
+const WEB = await fetch('api/info').then((r) => (r.ok ? r.json() : null))
+  .then((j) => (j && j.web ? j : null)).catch(() => null);
 
-// testing hook: /?open=<url> loads a PDF served by this app
-const q = new URLSearchParams(location.search).get('open');
-if (q) fetch(q).then((r) => r.arrayBuffer()).then((b) => openBytes(b, q.split('/').pop()));
+if (WEB) {
+  const note = document.createElement('p');
+  note.className = 'webnote';
+  note.innerHTML = `PDFs you open here are sent to this server to be tagged, up to ${WEB.maxMB} MB, `
+    + `and deleted after ${WEB.ttlMinutes} minutes without use. For unpublished or sensitive documents, use the `
+    + '<a href="https://github.com/WilliamGoss/alt-text-tagger/releases" target="_blank" rel="noopener">desktop version</a>, '
+    + 'which keeps files on your computer.';
+  $('empty').appendChild(note);
+} else {
+  // Keep-alive: the desktop app quits a while after its last tab closes.
+  let serverGone = false;
+  const TAB_ID = Math.random().toString(36).slice(2) + Date.now().toString(36);
+  const ping = () => {
+    fetch('api/ping', { method: 'POST', body: TAB_ID }).then(() => {
+      if (serverGone) { serverGone = false; toast('Reconnected to Figure Tagger.'); }
+    }).catch(() => {
+      if (!serverGone) {
+        serverGone = true;
+        toast('Figure Tagger has stopped running. Start it again to keep working (unsaved tags are lost).', true);
+      }
+    });
+  };
+  ping();
+  setInterval(ping, 20000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') ping(); });
+  window.addEventListener('pagehide', (e) => { if (!e.persisted) navigator.sendBeacon('api/bye', TAB_ID); });
+  // Restored from the back/forward cache: this tab is open again.
+  window.addEventListener('pageshow', (e) => { if (e.persisted) ping(); });
+
+  // testing hook: /?open=<url> loads a PDF served by this app
+  const q = new URLSearchParams(location.search).get('open');
+  if (q) fetch(q).then((r) => r.arrayBuffer()).then((b) => openBytes(b, q.split('/').pop()));
+}
 window.__tagger = S;

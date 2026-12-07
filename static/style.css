@@ -58,6 +58,7 @@ button { font: inherit; }
 .empty h1 { font-size: 20px; margin: 0 0 6px; }
 .empty p { color: var(--muted); margin: 0 0 12px; }
 .empty ol { padding-left: 20px; margin: 0; }
+.empty p.webnote { margin: 16px 0 0; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13px; }
 
 .page { position: relative; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.18), 0 4px 14px rgba(0,0,0,.06); }
 .page canvas { display: block; }
