@@ -110,7 +110,13 @@ def _looks_8bit(payload: bytes):
 
 def decode_text(obj):
     """Decode a PDF text string, repairing a mislabelled encoding.
-    Returns (text, repaired)."""
+    Returns (text, repaired). Some producers end strings with a C-style NUL
+    terminator; it's dropped."""
+    text, repaired = _decode_text(obj)
+    return text.rstrip("\x00"), repaired
+
+
+def _decode_text(obj):
     if obj is None:
         return "", False
     obj = obj.get_object() if hasattr(obj, "get_object") else obj
@@ -235,7 +241,7 @@ def analyze_page(page) -> PageAnalysis:
                 artifact = True
         return mcid, artifact
 
-    def add_item(kind, start, end, bbox, mcid=None, artifact=None):
+    def add_item(kind, start, end, bbox, mcid=None, artifact=None, box_for_mcid=True):
         if mcid is None and artifact is None:
             mcid, artifact = mc_context()
         bbox = intersect(bbox, gs["clip"])
@@ -251,7 +257,7 @@ def analyze_page(page) -> PageAnalysis:
                 "artifact": bool(artifact),
             }
         )
-        if mcid is not None:
+        if mcid is not None and box_for_mcid:
             pa.mcid_boxes[mcid] = union(pa.mcid_boxes.get(mcid), bbox)
         stack[-1].children.append(Leaf(start, end, idx))
 
@@ -278,9 +284,14 @@ def analyze_page(page) -> PageAnalysis:
                         mcid, art = mc_context()
                     else:
                         art = False
-                    add_item("text", text["start"], i, text["box"], mcid, art or text["artifact"])
+                    # Pieces tagged inside the text object get their own boxes,
+                    # not the whole object's.
+                    add_item("text", text["start"], i, text["box"], mcid, art or text["artifact"],
+                             box_for_mcid=not text["mcid_boxes"])
                 else:
                     stack[-1].children.append(Leaf(text["start"], i))
+                for m, b in text["mcid_boxes"].items():
+                    pa.mcid_boxes[m] = union(pa.mcid_boxes.get(m), b)
                 for m in text["inner_mcids"]:
                     pa.mcids.add(m)
                 text = None
@@ -304,6 +315,7 @@ def analyze_page(page) -> PageAnalysis:
                 "two_byte": False,
                 "inner": [],
                 "inner_mcids": [],
+                "mcid_boxes": {},  # MCID marked inside this text object -> its glyphs' box
                 "mcid": None,
                 "artifact": False,
             }
@@ -491,8 +503,15 @@ def _text_op(t, operands, op, gs, fonts, mc):
             else:
                 width -= num(p) / 1000.0 * fs * tz
         trm = mult(t["tm"], gs["ctm"])
-        box = rect_bbox(trm, 0, -0.25 * fs + t["rise"], max(width, 0.1), 0.85 * fs + t["rise"])
-        t["box"] = union(t["box"], intersect(box, gs["clip"]))
+        box = intersect(rect_bbox(trm, 0, -0.25 * fs + t["rise"], max(width, 0.1), 0.85 * fs + t["rise"]), gs["clip"])
+        t["box"] = union(t["box"], box)
+        # One text object can hold several tagged pieces (a figure label, then
+        # body paragraphs): keep each piece's own box.
+        inner = next((m for _, m in reversed(t["inner"]) if m is not None), None)
+        if inner is None and t["inner_mcids"]:  # text outside the inner pieces: its enclosing MCID
+            inner = next((m for _, m in reversed(mc) if m is not None), None)
+        if inner is not None:
+            t["mcid_boxes"][inner] = union(t["mcid_boxes"].get(inner), box)
         t["tm"] = mult((1, 0, 0, 1, width, 0), t["tm"])
         if t["mcid"] is None:
             for tag, m in reversed(t["inner"]):

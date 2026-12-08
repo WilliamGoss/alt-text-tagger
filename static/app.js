@@ -419,25 +419,29 @@ function assignLabels() {
     if (g && g.parent.page === f.page && !f.decorative && isSubfigureAlt(f.alt)) g.children.push(f);
     else groups.push({ parent: f, children: [] });
   }
-  // Use the document's own caption numbers when every group sits above a
-  // distinct "Figure N" caption; otherwise count figures in order.
+  // Use the document's own "Figure N" caption numbers when the captioned
+  // groups have distinct ones. Images without a caption (a license logo, an
+  // author photo) are then plain "Image" and don't shift the numbering.
+  // With no usable captions, count figures in order.
   const capNums = groups.map((g) => {
     let box = null;
     for (const f of [g.parent, ...g.children]) box = union(box, f.bbox);
     return captionFor(g.parent.page, box);
   });
-  const useCaptions = capNums.length > 0 && capNums.every((c) => c != null) && new Set(capNums).size === capNums.length;
+  const captioned = capNums.filter((c) => c != null);
+  const useCaptions = captioned.length > 0 && new Set(captioned).size === captioned.length;
   S.groups = groups.map((g, i) => {
     const n = useCaptions ? capNums[i] : i + 1;
-    Object.assign(g.parent, { parent: null, figNum: n, marker: null, label: `Figure ${n}` });
+    const name = n == null ? 'Image' : `Figure ${n}`;
+    Object.assign(g.parent, { parent: null, figNum: n, marker: null, label: name });
     if (g.children.length) {
       const markers = g.children.map((c) => markerOf(c.alt));
       const scheme = markerScheme(markers.filter(Boolean));
       g.parent.marker = markerAt(scheme, 1);
-      g.parent.label = `Figure ${n} (${g.parent.marker})`;
+      g.parent.label = `${name} (${g.parent.marker})`;
       g.children.forEach((c, j) => {
         const marker = markers[j] ?? markerAt(scheme, j + 2);
-        Object.assign(c, { parent: g.parent, figNum: n, marker, label: `Figure ${n} (${marker})` });
+        Object.assign(c, { parent: g.parent, figNum: n, marker, label: `${name} (${marker})` });
       });
     }
     return { n, members: [g.parent, ...g.children] };
